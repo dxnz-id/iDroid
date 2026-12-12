@@ -71,15 +71,6 @@ jobs:
           key: gpu2-${{ hashFiles('gpu/sources.lock', 'gpu/patches/**') }}
           restore-keys: gpu2-
 
-      # Turnip and what loads it (scripts/build-gpu.sh driver), built from the pinned Mesa and
-      # libadrenotools: kept, and not built again where neither the pins, the shim nor what writes
-      # its notices changed.
-      - uses: actions/cache@v6
-        id: driver
-        with:
-          path: build/gpu/driver
-          key: driver-${{ hashFiles('gpu/sources.lock', 'scripts/build-gpu.sh', 'scripts/source-terms.py', 'gpu/host/vulkan_shim.*', 'gpu/env.sh', '.github/workflows/apk.yml') }}
-
       # The Metal bundle is built from the same sources and this tree's gpu/bundle alone, with
       # the Xcode this file names: kept whole, and not built where nothing of that changed.
       - uses: actions/cache@v6
@@ -132,8 +123,28 @@ jobs:
         env:
           BUNDLE: ${{ steps.bundle.outputs.cache-hit != 'true' && 'bundle' || '' }}
         run: JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh lib $BUNDLE host
-      - name: Turnip and libadrenotools (gpu-host --driver)
-        if: steps.driver.outputs.cache-hit != 'true'
+      # PanVK is a third party's binary (github.com/JimVulkan/mali-panvk), taken from a pinned
+      # release and checked against the digest GitHub records for the asset.
+      - name: PanVK (third-party driver)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PANVK_REPO: JimVulkan/mali-panvk
+          PANVK_TAG: v1.5.0
+        run: |
+          D="$RUNNER_TEMP/panvk"
+          mkdir -p "$D"
+          gh release download "$PANVK_TAG" -R "$PANVK_REPO" -p 'mali-panvk-*.zip' -D "$D"
+          ZIP="$(ls "$D"/mali-panvk-*.zip)"
+          NAME="$(basename "$ZIP")"
+          WANT="$(gh api "repos/$PANVK_REPO/releases/tags/$PANVK_TAG" --jq ".assets[] | select(.name==\"$NAME\") | .digest")"
+          GOT="sha256:$(shasum -a 256 "$ZIP" | cut -d' ' -f1)"
+          echo "$NAME $GOT"
+          if [ "$GOT" != "$WANT" ]; then echo "::error::digest mismatch, release says '$WANT'"; exit 1; fi
+          unzip -j "$ZIP" libvulkan_panfrost.so -d "$D"
+          printf 'PanVK (Mesa), built by %s, release %s (%s).\nMesa license: https://docs.mesa3d.org/license.html\nPersonal test build.\n' "$PANVK_REPO" "$PANVK_TAG" "$GOT" > "$D/NOTICE.txt"
+          echo "PANVK=$D/libvulkan_panfrost.so" >> "$GITHUB_ENV"
+          echo "PANVK_NOTICES=$D/NOTICE.txt" >> "$GITHUB_ENV"
+      - name: Turnip, PanVK and libadrenotools (gpu-host --driver)
         run: |
           brew install meson bison flex glslang
           python3 -m pip install --user --break-system-packages mako packaging pyyaml
