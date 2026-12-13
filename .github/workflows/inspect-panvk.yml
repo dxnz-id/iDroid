@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Temporary: what each PanVK release links against.
+name: Inspect PanVK
+on:
+  push:
+    branches: [dxnz/inspect-panvk]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R=JimVulkan/mali-panvk
+          for T in $(gh release list -R $R --limit 12 --json tagName -q '.[].tagName'); do
+            mkdir -p "d/$T"
+            gh release download "$T" -R $R -p '*.zip' -D "d/$T" || continue
+            for Z in d/$T/*.zip; do
+              unzip -o -q "$Z" -d "d/$T/x" || continue
+              SO=$(find "d/$T/x" -name 'libvulkan*.so' | head -1); [ -n "$SO" ] || continue
+              echo "RESULT $T $(basename $Z) NEEDED: $(readelf -d $SO | sed -n 's/.*NEEDED.*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+              echo "RESULT $T UI-LIKE: $(readelf --dyn-syms -W $SO | awk '$7=="UND"{print $8}' | grep -E 'android.*(GraphicBuffer|Fence|Rect)|_ZN7android' | head -12 | tr '\n' ' ')"
+            done
+          done
