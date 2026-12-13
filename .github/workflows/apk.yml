@@ -133,7 +133,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PANVK_REPO: JimVulkan/mali-panvk
-          PANVK_TAG: v1.5.0
+          PANVK_TAG: v1.6.0
         run: |
           D="$RUNNER_TEMP/panvk"
           mkdir -p "$D"
