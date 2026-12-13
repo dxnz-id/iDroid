@@ -43,6 +43,10 @@ jobs:
         with:
           fetch-depth: 0   # all of the history and its tags: the app's version (scripts/build-apk.sh)
 
+      # A fork has no tags: the version comes from upstream's (scripts/build-apk.sh).
+      - name: Version tags
+        run: git fetch --tags https://github.com/tiann/iDroid
+
       - name: Toolchains
         run: |
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
